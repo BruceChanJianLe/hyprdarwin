@@ -25,6 +25,7 @@ private func infos(_ result: ConfigLoadResult) -> [String] {
         #expect(config.layoutOptions.dwindle.preserveSplit)
         #expect(config.submaps == ["resize"])
         #expect(config.windowRules.count == 5)
+        #expect(config.borderRadius == nil, "the generated config leaves border corners to the macOS release")
         // workspace binds 1-10 plus the move variants
         let workspaceBinds = config.binds.filter {
             if case .dispatcher(.focusWorkspace(.id(.numbered), _)) = $0.action { return true }
