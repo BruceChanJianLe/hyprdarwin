@@ -51,8 +51,8 @@ public struct ConfigReport: Equatable, Sendable {
     public var workspaceRules: [WorkspaceRule]
     public var submaps: [String]
 
-    public init(config: Config) {
-        options = Self.options(config)
+    public init(config: Config, macOS major: Int = AppRounding.runningMacOS) {
+        options = Self.options(config, macOS: major)
         binds = config.binds.enumerated().map { index, bind in
             Bind(id: index, keys: bind.combo.description, submap: bind.submap ?? "", action: Self.action(bind.action),
                  description: bind.description ?? "",
@@ -104,7 +104,7 @@ public struct ConfigReport: Equatable, Sendable {
         return parts.joined(separator: " ")
     }
 
-    static func options(_ config: Config) -> [Option] {
+    static func options(_ config: Config, macOS major: Int) -> [Option] {
         let defaults = Config()
         var rows: [Option] = []
         func add(_ name: String, _ value: String, _ defaultValue: String) {
@@ -134,7 +134,11 @@ public struct ConfigReport: Equatable, Sendable {
         add("misc.focus_on_open", \.focusOnOpen, bool)
         add("hd.hypr_key", \.hyprKey) { string($0.rawValue) }
         add("hd.hide_corner", \.hideCorner) { string($0.rawValue) }
-        add("hd.border_radius", \.borderRadius, number)
+        add("hd.border_radius", \.borderRadius) { radius in
+            if let radius { return number(radius) }
+            if let release = AppRounding.radii(macOS: major).standardWindow { return "\(number(release)) (macOS \(major) default)" }
+            return "\(number(Config.defaultBorderRadius)) (default)"
+        }
         add("hd.floating_on_top", \.floatingOnTop, bool)
         add("hd.unmanaged_apps", \.unmanagedApps) { "{ " + $0.sorted().map(string).joined(separator: ", ") + ($0.isEmpty ? "}" : " }") }
         for (name, value) in config.environment.sorted(by: { $0.key < $1.key }) {

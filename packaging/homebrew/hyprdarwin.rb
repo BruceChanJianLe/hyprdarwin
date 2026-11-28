@@ -1,7 +1,7 @@
 # Template for Casks/hyprdarwin.rb in BruceChanJianLe/homebrew-hyprdarwin.
-# .github/workflows/release.yml fills in @VERSION@ and @SHA256@ with
-# scripts/render-cask.sh and commits the result to the tap; do not edit the
-# tap's copy by hand.
+# .github/workflows/release.yml fills in the version and sha256 placeholders
+# with scripts/render-cask.sh and commits the result to the tap; do not edit
+# the tap's copy by hand.
 cask "hyprdarwin" do
   version "@VERSION@"
   sha256 "@SHA256@"

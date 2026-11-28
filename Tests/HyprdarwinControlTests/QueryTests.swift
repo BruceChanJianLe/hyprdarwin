@@ -180,10 +180,25 @@ private func decode<T: Decodable>(_ type: T.Type, _ text: String) throws -> T {
         #expect(options["hd.hypr_key"]?.value == "\"caps_lock\"")
         #expect(options["hd.unmanaged_apps"]?.value == "{ }")
         #expect(options["hd.floating_on_top"]?.value == "true")
+        #expect(options["hd.border_radius"]?.isSet == false)
         #expect(report.submaps == ["resize"])
         #expect(report.binds.count == config.binds.count)
         #expect(report.binds.first { $0.description == "Terminal" }?.keys == "HYPR + RETURN")
         #expect(report.binds.first { $0.submap == "resize" }?.flags == ["repeating"])
+    }
+
+    @Test func borderRadiusShowsTheEffectiveDefaultWhenUnset() {
+        func option(_ config: Config, macOS: Int) -> ConfigReport.Option? {
+            ConfigReport(config: config, macOS: macOS).options.first { $0.name == "hd.border_radius" }
+        }
+        var config = Config()
+        #expect(option(config, macOS: 27)?.value == "17 (macOS 27 default)")
+        #expect(option(config, macOS: 27)?.isSet == false)
+        #expect(option(config, macOS: 26)?.value == "12 (default)")
+        #expect(option(config, macOS: 26)?.isSet == false)
+        config.borderRadius = 12
+        #expect(option(config, macOS: 27)?.value == "12")
+        #expect(option(config, macOS: 27)?.isSet == true)
     }
 
     @Test func rulesInConfigSyntax() throws {
