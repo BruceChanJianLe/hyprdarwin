@@ -134,7 +134,7 @@ public struct ConfigReport: Equatable, Sendable {
         add("misc.focus_on_open", \.focusOnOpen, bool)
         add("hd.hypr_key", \.hyprKey) { string($0.rawValue) }
         add("hd.hide_corner", \.hideCorner) { string($0.rawValue) }
-        add("hd.border_radius", \.borderRadius, number)
+        add("hd.border_radius", \.borderRadius) { number($0 ?? Config.defaultBorderRadius) }
         add("hd.floating_on_top", \.floatingOnTop, bool)
         add("hd.unmanaged_apps", \.unmanagedApps) { "{ " + $0.sorted().map(string).joined(separator: ", ") + ($0.isEmpty ? "}" : " }") }
         for (name, value) in config.environment.sorted(by: { $0.key < $1.key }) {

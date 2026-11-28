@@ -78,7 +78,8 @@ if hd then
     hd.config({
         hypr_key    = "caps_lock",    -- "caps_lock", "f18" (already remapped elsewhere) or "none"
         hide_corner = "bottom-right", -- where hidden workspaces' windows are parked
-        border_radius = 12,           -- border corners of apps with no built-in radius or rounding rule
+        -- border_radius = 12,        -- border corners of windows with no built-in radius or rounding rule
+                                      -- (unset: 17 for standard windows on macOS 27, else 12)
         floating_on_top = true,       -- floating windows stay above the tiles of their workspace
         -- unmanaged_apps = { "com.mitchellh.ghostty" }, -- bundle ids hyprdarwin never moves
     })

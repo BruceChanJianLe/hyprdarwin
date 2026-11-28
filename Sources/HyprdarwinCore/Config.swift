@@ -119,8 +119,10 @@ public struct Config: Sendable {
     /// nil: unfocused windows get no border.
     public var inactiveBorder: BorderColor?
     /// hd.config border_radius: corner radius of the border (macOS draws the
-    /// windows' own corners, so match them).
-    public var borderRadius = 12.0
+    /// windows' own corners, so match them). nil: not set, so the release's
+    /// default for standard windows, else `defaultBorderRadius`.
+    public var borderRadius: Double?
+    public static let defaultBorderRadius = 12.0
     public var layoutOptions = LayoutOptions()
     /// 0: focus only changes on click or keyboard; 1: focus follows the cursor.
     public var followMouse = 1
@@ -150,9 +152,11 @@ public struct Config: Sendable {
     public init() {}
 
     /// The border's corner radius for `window`: its `rounding` rule, else the
-    /// built-in value for its app, else `border_radius`.
-    public func borderRadius(for window: ManagedWindow) -> Double {
-        window.rounding ?? AppRounding.radius(for: window) ?? borderRadius
+    /// built-in value for its app, else `border_radius`, else the release's
+    /// default for standard windows, else `defaultBorderRadius`.
+    public func borderRadius(for window: ManagedWindow, macOS major: Int = AppRounding.runningMacOS) -> Double {
+        window.rounding ?? AppRounding.radius(for: window, macOS: major) ?? borderRadius
+            ?? AppRounding.standardRadius(for: window, macOS: major) ?? Self.defaultBorderRadius
     }
 
     /// All rules for `id` merged in order (later fields win), or nil.

@@ -31,4 +31,23 @@ struct AppRoundingTests {
         #expect(AppRounding.radius(for: window("com.example.app"), macOS: 27) == nil)
         #expect(AppRounding.radius(for: window("com.apple.Safari", subrole: "AXDialog"), macOS: 27) == nil)
     }
+
+    @Test func unlistedStandardWindowsGetTheReleaseDefault() {
+        let config = Config()
+        #expect(config.borderRadius(for: window("com.example.app"), macOS: 27) == 17)
+        #expect(config.borderRadius(for: window("com.example.app"), macOS: 26) == 12, "macOS 26 styles vary, so the plain default")
+        #expect(config.borderRadius(for: window("com.example.app", subrole: "AXDialog"), macOS: 27) == 12, "only standard windows")
+        #expect(config.borderRadius(for: window("com.brave.Browser", subrole: "AXDialog"), macOS: 27) == 12)
+    }
+
+    @Test func explicitBorderRadiusWinsOverTheReleaseDefault() {
+        var config = Config()
+        config.borderRadius = 12
+        #expect(config.borderRadius(for: window("com.example.app"), macOS: 27) == 12)
+        #expect(config.borderRadius(for: window("com.example.app"), macOS: 26) == 12)
+        config.borderRadius = 5
+        #expect(config.borderRadius(for: window("com.example.app", subrole: "AXDialog"), macOS: 27) == 5)
+        #expect(config.borderRadius(for: window("com.brave.Browser"), macOS: 27) == 17, "the table still wins for listed apps")
+        #expect(config.borderRadius(for: window("com.brave.Browser"), macOS: 26) == 22)
+    }
 }
