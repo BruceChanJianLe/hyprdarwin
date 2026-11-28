@@ -595,13 +595,13 @@ private func rule(_ build: (inout WindowRuleMatch, inout WindowRuleEffects) thro
         let radius = { (id: WindowID) in try #require(manager.windows[id]).rounding }
         #expect(try radius(1) == 9, "a rule sets an app the table does not know")
         #expect(config.borderRadius(for: try #require(manager.windows[1])) == 9)
-        #expect(config.borderRadius(for: try #require(manager.windows[2])) == AppRounding.table["com.brave.Browser"])
+        #expect(config.borderRadius(for: try #require(manager.windows[2])) == AppRounding.radii(macOS: AppRounding.runningMacOS).compactToolbar)
         #expect(config.borderRadius(for: try #require(manager.windows[3])) == 0, "a rule wins over the built-in table")
         #expect(config.borderRadius(for: try #require(manager.windows[4])) == 12, "the table covers standard windows only")
         #expect(config.borderRadius(for: try #require(manager.windows[5])) == 12)
         // the rule follows the title, like the other border rules
         manager.updateInfo(info(3, bundle: "com.brave.Browser", title: "Inbox"))
-        #expect(config.borderRadius(for: try #require(manager.windows[3])) == AppRounding.table["com.brave.Browser"])
+        #expect(config.borderRadius(for: try #require(manager.windows[3])) == AppRounding.radii(macOS: AppRounding.runningMacOS).compactToolbar)
         manager.setWindowRuleEnabled(0, false)
         #expect(config.borderRadius(for: try #require(manager.windows[1])) == 12)
     }
