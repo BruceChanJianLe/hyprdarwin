@@ -1,6 +1,6 @@
 # Project agent memory
 
-hyprdarwin: a personal, Hyprland-inspired tiling window manager for macOS (target: the owner's Mac only, macOS 26 on Apple Silicon; never requires disabling SIP). Lua config in a subset of Hyprland's `hl.*` API. README.md is the user-facing reference (config API, build, signing, permissions).
+hyprdarwin: a personal, Hyprland-inspired tiling window manager for macOS (target: the owner's Mac only, macOS 26 and 27 on Apple Silicon; never requires disabling SIP). Lua config in a subset of Hyprland's `hl.*` API. README.md is the user-facing reference (config API, build, signing, permissions).
 
 ## Build and test
 

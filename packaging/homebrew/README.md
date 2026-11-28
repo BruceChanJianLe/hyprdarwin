@@ -1,6 +1,6 @@
 # homebrew-hyprdarwin
 
-Homebrew tap for [hyprdarwin](https://github.com/BruceChanJianLe/hyprdarwin), a Hyprland-inspired tiling window manager for macOS 26 on Apple Silicon.
+Homebrew tap for [hyprdarwin](https://github.com/BruceChanJianLe/hyprdarwin), a Hyprland-inspired tiling window manager for macOS 26 and 27 on Apple Silicon.
 
 This repository is written by hyprdarwin's release workflow: every `vX.Y.Z` release commits `Casks/hyprdarwin.rb` here. Change the cask in hyprdarwin's `packaging/homebrew/`, not here.
 

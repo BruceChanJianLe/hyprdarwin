@@ -11,7 +11,7 @@ A personal, Hyprland-inspired tiling window manager for macOS.
 - A read-only settings window showing the options, binds and rules in effect and the config's errors.
 - Uses only the Accessibility API and SIP-safe calls: System Integrity Protection stays on.
 
-Target: macOS 26 on Apple Silicon. This is a personal tool; it is not tested anywhere else.
+Target: macOS 26 and 27 on Apple Silicon. This is a personal tool; it is not tested anywhere else.
 
 ## Install
 
