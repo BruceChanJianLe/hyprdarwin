@@ -34,6 +34,7 @@ final class AppController {
     private var dispatchFailures: [String]?
 
     private var managing = false
+    private var firstWindowLogged = false
     private var paused = false
     private var capsRemapped = false
     private var known: [pid_t: Set<WindowID>] = [:]
@@ -58,7 +59,7 @@ final class AppController {
     // MARK: - Lifecycle
 
     func launch() {
-        Log.info("hyprdarwin \(BuildInfo.current) starting (pid \(ProcessInfo.processInfo.processIdentifier)), config \(watcher.path)")
+        Log.info("hyprdarwin \(BuildInfo.current) starting at \(Log.sinceStart) (pid \(ProcessInfo.processInfo.processIdentifier)), config \(watcher.path)")
         menu.onReload = { [weak self] in self?.reloadConfig() }
         menu.onOpenConfig = { [weak self] in self?.openConfig() }
         menu.onShowMessages = { [weak self] in self?.showSettings(.errors) }
@@ -106,7 +107,7 @@ final class AppController {
     private func startManaging() {
         guard !managing else { return }
         managing = true
-        Log.info("Accessibility granted; managing windows")
+        Log.info("Accessibility granted; managing windows at \(Log.sinceStart)")
         model.setMonitors(Monitors.current())
         updateCapsRemap()
         applier.onFloatingMoved = { [weak self] id, frame in self?.model.floatingWindowMoved(id, frame: frame) }
@@ -438,6 +439,10 @@ final class AppController {
                 case let .added(id, isNew, effects):
                     if let info = model.windows[id]?.info {
                         Log.info("window \(id) \(isNew ? "opened" : "found"): \(info.bundleID) \"\(info.title)\" \(info.subrole)")
+                    }
+                    if !firstWindowLogged {
+                        firstWindowLogged = true
+                        Log.info("first window managed at \(Log.sinceStart)")
                     }
                     perform(effects)
                     if isNew { opened(id) }

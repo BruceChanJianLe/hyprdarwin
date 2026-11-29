@@ -131,7 +131,7 @@ private func twoBraveWindows() -> (WindowManager, listed: Set<WindowID>) {
         var probe = ListingProbe()
         let listed: [Int32: Set<WindowID>] = [brave: [1, 2]]
         let closed: [WindowID: ScreenWindow] = [2: ScreenWindow(pid: brave)]
-        #expect(ticks(&probe, from: 0, to: 2, listed: listed, onScreen: closed) == [0, 0.25, 0.75, 1.75])
+        #expect(ticks(&probe, from: 0, to: 2, listed: listed, onScreen: closed) == [0, 0.25, 0.5, 0.75, 1, 1.5, 2])
         #expect(ticks(&probe, from: 2.25, to: 3, listed: [brave: [2]], onScreen: closed).isEmpty)
     }
 
@@ -141,23 +141,23 @@ private func twoBraveWindows() -> (WindowManager, listed: Set<WindowID>) {
         manager.applyListing([window(1)], previous: [], initial: true)
         var probe = ListingProbe()
         let onScreen: [WindowID: ScreenWindow] = [1: ScreenWindow(pid: brave), 3: ScreenWindow(pid: brave)]
-        #expect(ticks(&probe, from: 0, to: 0.5, listed: [brave: [1]], onScreen: onScreen) == [0, 0.25])
+        #expect(ticks(&probe, from: 0, to: 0.5, listed: [brave: [1]], onScreen: onScreen) == [0, 0.25, 0.5])
         #expect(ticks(&probe, from: 0.75, to: 0.75, listed: [brave: [1]], onScreen: onScreen) == [0.75])
         let changes = manager.applyListing([window(1), window(3)], previous: [1], initial: false)
         guard case .added(3, isNew: true, _) = changes.first else { Issue.record("the late window opens"); return }
         #expect(ticks(&probe, from: 1, to: 2, listed: [brave: [1, 3]], onScreen: onScreen).isEmpty)
     }
 
-    /// A window that never agrees (an unlisted dialog) asks on the backoff,
-    /// then is left to the periodic re-list until it clears.
+    /// A window that never agrees (an unlisted dialog) asks at most a second
+    /// apart for about 11 s, then is left to the periodic re-list until it clears.
     @Test func probeGivesUpAfterTheBackoff() {
         var probe = ListingProbe()
         let listed: [Int32: Set<WindowID>] = [brave: [1]]
         let dialog: [WindowID: ScreenWindow] = [1: ScreenWindow(pid: brave), 8: ScreenWindow(pid: brave)]
-        #expect(ticks(&probe, from: 0, to: 30, listed: listed, onScreen: dialog) == [0, 0.25, 0.75, 1.75, 3.75, 7.75])
+        #expect(ticks(&probe, from: 0, to: 30, listed: listed, onScreen: dialog) == [0, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10, 11])
         // it clears, then appears again: a fresh disagreement
         #expect(ticks(&probe, from: 30.25, to: 30.25, listed: listed, onScreen: [1: ScreenWindow(pid: brave)]).isEmpty)
-        #expect(ticks(&probe, from: 30.5, to: 31, listed: listed, onScreen: dialog) == [30.5, 30.75])
+        #expect(ticks(&probe, from: 30.5, to: 31, listed: listed, onScreen: dialog) == [30.5, 30.75, 31])
     }
 
     @Test func probeTracksEachDisagreementOnItsOwn() {

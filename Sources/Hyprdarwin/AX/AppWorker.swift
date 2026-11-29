@@ -41,8 +41,19 @@ final class AppWorker {
     private var elements: [WindowID: AXUIElement] = [:]
     private var subscribed: Set<WindowID> = []
     private var reconcileTimer: CFRunLoopTimer?
-    private var attachAttempts = 0
     private var sentFirstSnapshot = false
+    /// The app was still launching when its worker started.
+    private let launchingAtStart: Bool
+    /// Not answering yet (no observer, no window list, or a window it does
+    /// not describe): when to ask again.
+    private var readiness = ReadinessRetry()
+    private var retryPending = false
+    /// The current run of failures includes a refused observer or window
+    /// list (not only a window mid-transition): worth an info line.
+    private var notableFailure = false
+    /// Re-list requests from outside (the listing probe, refreshAll and others) before the first list.
+    private var relistRequestsBeforeFirstList = 0
+    private var launchFinish = LaunchFinish()
     private var hidden = false
     private var departures = DepartureTracker()
 
@@ -64,6 +75,7 @@ final class AppWorker {
         bundleID = app.bundleIdentifier ?? ""
         appName = app.localizedName ?? bundleID
         hidden = app.isHidden
+        launchingAtStart = !app.isFinishedLaunching
         self.initial = initial
         self.sink = sink
         appElement = AXUIElementCreateApplication(pid)
@@ -75,7 +87,7 @@ final class AppWorker {
         let thread = Thread { [self] in
             runLoop = CFRunLoopGetCurrent()
             let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 10, 10, 0, 0) { [weak self] _ in
-                self?.snapshot()
+                self?.reattachAndList()
             }
             reconcileTimer = timer
             CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .defaultMode)
@@ -114,7 +126,23 @@ final class AppWorker {
 
     // MARK: - Requests from the main thread
 
-    func refresh() { perform { [self] in snapshot() } }
+    func refresh() {
+        perform { [self] in
+            if !sentFirstSnapshot { relistRequestsBeforeFirstList += 1 }
+            snapshot()
+        }
+    }
+
+    /// The app finished launching: it answers Accessibility now, so attach
+    /// the observer if it refused before and list its windows, instead of
+    /// waiting for the next retry.
+    func appFinishedLaunching() {
+        perform { [self] in
+            guard launchFinish.signal() else { return }
+            Log.debug("\(appName) (\(pid)) finished launching, \(Log.sinceStart)")
+            reattachAndList()
+        }
+    }
 
     /// Re-list after `delay` (worker thread).
     private func snapshot(after delay: CFTimeInterval) {
@@ -127,7 +155,7 @@ final class AppWorker {
     func setHidden(_ isHidden: Bool) {
         perform { [self] in
             hidden = isHidden
-            snapshot()
+            reattachAndList()
         }
     }
 
@@ -202,20 +230,26 @@ final class AppWorker {
     // MARK: - Worker thread
 
     private func attach() {
-        attachAttempts += 1
         var created: AXObserver?
-        guard AXObserverCreate(pid, axObserverCallback, &created) == .success, let created else {
-            retryAttach()
+        let error = AXObserverCreate(pid, axObserverCallback, &created)
+        guard error == .success, let created else {
+            notAnswering("observer: \(Self.describe(error))", notable: true)
             return
         }
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         var attached = false
+        var refusal = AXError.success
         for name in Self.appNotifications {
-            if AXObserverAddNotification(created, appElement, name as CFString, refcon) == .success { attached = true }
+            let result = AXObserverAddNotification(created, appElement, name as CFString, refcon)
+            if result == .success || result == .notificationAlreadyRegistered {
+                attached = true
+            } else {
+                refusal = result
+            }
         }
         guard attached else {
             // a freshly launched app may not answer yet
-            retryAttach()
+            notAnswering("notifications: \(Self.describe(refusal))", notable: true)
             return
         }
         observer = created
@@ -223,17 +257,58 @@ final class AppWorker {
         for (id, element) in elements { subscribe(element, id) }
     }
 
-    private func retryAttach() {
-        guard attachAttempts < 10 else {
-            Log.info("AX observer for \(appName) (\(pid)) gave up; the 10 s reconcile still covers it")
-            return
+    private func reattachAndList() {
+        if observer == nil { attach() }
+        snapshot()
+    }
+
+    /// The app did not answer: ask again soon (ReadinessRetry), so its
+    /// windows are tiled as soon as it does. At most one retry is pending.
+    private func notAnswering(_ reason: String, notable: Bool) {
+        guard !retryPending else { return }
+        if notable { notableFailure = true }
+        let first = !readiness.isFailing
+        switch readiness.failed(now: Date()) {
+        case .retry(let delay):
+            if first {
+                let launching = launchingAtStart ? " (it was still launching when hyprdarwin attached)" : ""
+                log(notableFailure, "AX for \(appName) (\(pid)) is not answering yet at \(Log.sinceStart)\(launching): \(reason); asking again every \(delay) s")
+            }
+            retryPending = true
+            let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + delay, 0, 0, 0) { [weak self] _ in
+                guard let self else { return }
+                self.retryPending = false
+                self.reattachAndList()
+            }
+            CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .defaultMode)
+        case .gaveUp:
+            log(notableFailure, "AX for \(appName) (\(pid)) still not answering after \(Int(ReadinessRetry.giveUpAfter)) s (\(reason)); the 10 s re-list still covers it")
+        case .exhausted:
+            break
         }
-        let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 1, 0, 0, 0) { [weak self] _ in
-            guard let self, self.observer == nil else { return }
-            self.attach()
-            self.snapshot()
+    }
+
+    /// Observer attached and every listed window described.
+    private func answering() {
+        if let streak = readiness.answered(now: Date()) {
+            log(notableFailure, "AX for \(appName) (\(pid)) answered at \(Log.sinceStart), after \(streak.retries) retries over \(String(format: "%.2f", streak.waited)) s")
         }
-        CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .defaultMode)
+        notableFailure = false
+    }
+
+    private func log(_ notable: Bool, _ message: @autoclosure () -> String) {
+        if notable { Log.info(message()) } else { Log.debug(message()) }
+    }
+
+    private static func describe(_ error: AXError) -> String {
+        switch error {
+        case .cannotComplete: "cannot complete"
+        case .apiDisabled: "Accessibility disabled"
+        case .notImplemented: "not implemented"
+        case .invalidUIElement: "invalid element"
+        case .failure: "failure"
+        default: "AX error \(error.rawValue)"
+        }
     }
 
     private func subscribe(_ element: AXUIElement, _ id: WindowID) {
@@ -251,6 +326,7 @@ final class AppWorker {
         if hidden {
             send(.windows(pid: pid, [], away: [], initial: initial && !sentFirstSnapshot))
             sentFirstSnapshot = true
+            if observer != nil { answering() }
             return
         }
         var value: CFTypeRef?
@@ -263,11 +339,13 @@ final class AppWorker {
             list = []
         default:
             // busy or not ready: a failed read must not look like "no windows"
+            notAnswering("window list: \(Self.describe(error))", notable: true)
             return
         }
         var infos: [WindowInfo] = []
         var away: Set<WindowID> = []
         var present: Set<WindowID> = []
+        var unreadable = 0
         for element in list {
             guard let id = windowID(of: element) else { continue }
             present.insert(id)
@@ -288,6 +366,7 @@ final class AppWorker {
                 // mid-transition (into or out of fullscreen) or busy: keep its place
                 Log.debug("window \(id) of \(appName) is listed but unreadable for now: keeping its place")
                 away.insert(id)
+                unreadable += 1
             case .unmanageable:
                 break
             }
@@ -313,8 +392,18 @@ final class AppWorker {
                 subscribed.remove(id)
             }
         }
+        if !sentFirstSnapshot {
+            let launching = launchingAtStart ? ", still launching when hyprdarwin attached" : ""
+            let relists = relistRequestsBeforeFirstList > 0 ? ", after \(relistRequestsBeforeFirstList) re-list request(s)" : ""
+            Log.info("AX for \(appName) (\(pid)): first window list at \(Log.sinceStart), \(infos.count) window(s)\(launching)\(relists)")
+        }
         send(.windows(pid: pid, infos, away: away, initial: initial && !sentFirstSnapshot))
         sentFirstSnapshot = true
+        if unreadable > 0 {
+            notAnswering("\(unreadable) window(s) unreadable", notable: false)
+        } else if observer != nil {
+            answering()
+        }
     }
 
     private enum Reading {

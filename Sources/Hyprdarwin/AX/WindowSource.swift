@@ -8,6 +8,8 @@ final class WindowSource {
     var onEvent: ((WorkerEvent) -> Void)?
     private var workers: [pid_t: AppWorker] = [:]
     private var observers: [NSObjectProtocol] = []
+    /// Apps attached while still launching, until they finish.
+    private var launching: [pid_t: NSKeyValueObservation] = [:]
     private var raiseGeneration = 0
     private let selfPID = ProcessInfo.processInfo.processIdentifier
 
@@ -23,8 +25,12 @@ final class WindowSource {
             })
         }
         observe(NSWorkspace.didLaunchApplicationNotification) { [weak self] app in
-            guard app.activationPolicy == .regular else { return }
-            self?.attach(app, initial: false)
+            guard let self, app.activationPolicy == .regular else { return }
+            if let worker = self.workers[app.processIdentifier] {
+                worker.appFinishedLaunching()
+            } else {
+                self.attach(app, initial: false)
+            }
         }
         observe(NSWorkspace.didTerminateApplicationNotification) { [weak self] app in
             self?.detach(app.processIdentifier)
@@ -53,6 +59,7 @@ final class WindowSource {
         observers.removeAll()
         workers.values.forEach { $0.stop() }
         workers.removeAll()
+        launching.removeAll()
     }
 
     func refreshAll() { workers.values.forEach { $0.refresh() } }
@@ -130,9 +137,21 @@ final class WindowSource {
         }
         workers[pid] = worker
         worker.start()
+        // at login apps start alongside hyprdarwin and do not answer
+        // Accessibility until they finish launching: list them the moment
+        // they do (yabai waits for the same signal)
+        guard !app.isFinishedLaunching else { return }
+        launching[pid] = app.observe(\.isFinishedLaunching, options: [.initial, .new]) { [weak self] app, _ in
+            guard app.isFinishedLaunching else { return }
+            DispatchQueue.main.async {
+                guard let self, self.launching.removeValue(forKey: pid) != nil else { return }
+                self.workers[pid]?.appFinishedLaunching()
+            }
+        }
     }
 
     private func detach(_ pid: pid_t) {
+        launching[pid] = nil
         guard let worker = workers.removeValue(forKey: pid) else { return }
         worker.stop()
         onEvent?(.windows(pid: pid, [], away: [], initial: false))
