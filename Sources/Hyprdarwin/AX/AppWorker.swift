@@ -51,8 +51,8 @@ final class AppWorker {
     /// The current run of failures includes a refused observer or window
     /// list (not only a window mid-transition): worth an info line.
     private var notableFailure = false
-    /// Re-lists asked from outside (the listing probe) before the first list.
-    private var relistsBeforeFirstList = 0
+    /// Re-list requests from outside (the listing probe, refreshAll and others) before the first list.
+    private var relistRequestsBeforeFirstList = 0
     private var launchFinish = LaunchFinish()
     private var hidden = false
     private var departures = DepartureTracker()
@@ -128,7 +128,7 @@ final class AppWorker {
 
     func refresh() {
         perform { [self] in
-            if !sentFirstSnapshot { relistsBeforeFirstList += 1 }
+            if !sentFirstSnapshot { relistRequestsBeforeFirstList += 1 }
             snapshot()
         }
     }
@@ -394,7 +394,7 @@ final class AppWorker {
         }
         if !sentFirstSnapshot {
             let launching = launchingAtStart ? ", still launching when hyprdarwin attached" : ""
-            let relists = relistsBeforeFirstList > 0 ? ", after \(relistsBeforeFirstList) probe re-list(s)" : ""
+            let relists = relistRequestsBeforeFirstList > 0 ? ", after \(relistRequestsBeforeFirstList) re-list request(s)" : ""
             Log.info("AX for \(appName) (\(pid)): first window list at \(Log.sinceStart), \(infos.count) window(s)\(launching)\(relists)")
         }
         send(.windows(pid: pid, infos, away: away, initial: initial && !sentFirstSnapshot))
