@@ -142,11 +142,14 @@ public struct ScreenWindow: Equatable, Sendable {
 /// re-list. The window server cheaply tells when it disagrees with an app's
 /// last list; that app then re-lists its windows, and the list decides.
 /// A busy app may send no list, or one that still disagrees, so each
-/// disagreement asks again with backoff before leaving it to the periodic
-/// re-list.
+/// disagreement asks again, at most a second apart, until the periodic
+/// re-list (every 10 s) takes over. At login an app can take seconds to list
+/// a window it already shows; a doubling backoff would leave it untiled for
+/// up to as long again.
 public struct ListingProbe {
-    /// The waits before each re-ask after the first.
-    public static let retryDelays: [TimeInterval] = [0.25, 0.5, 1, 2, 4]
+    /// The waits before each re-ask after the first: about 11 s in all.
+    public static let retryDelays: [TimeInterval] = Array(repeating: 0.25, count: 4)
+        + Array(repeating: 0.5, count: 4) + Array(repeating: 1, count: 8)
 
     private struct Ask {
         var retries = 0
