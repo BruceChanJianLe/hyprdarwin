@@ -53,6 +53,7 @@ final class AppWorker {
     private var notableFailure = false
     /// Re-lists asked from outside (the listing probe) before the first list.
     private var relistsBeforeFirstList = 0
+    private var launchFinish = LaunchFinish()
     private var hidden = false
     private var departures = DepartureTracker()
 
@@ -137,6 +138,7 @@ final class AppWorker {
     /// waiting for the next retry.
     func appFinishedLaunching() {
         perform { [self] in
+            guard launchFinish.signal() else { return }
             Log.debug("\(appName) (\(pid)) finished launching, \(Log.sinceStart)")
             reattachAndList()
         }
@@ -153,7 +155,7 @@ final class AppWorker {
     func setHidden(_ isHidden: Bool) {
         perform { [self] in
             hidden = isHidden
-            snapshot()
+            reattachAndList()
         }
     }
 
@@ -324,6 +326,7 @@ final class AppWorker {
         if hidden {
             send(.windows(pid: pid, [], away: [], initial: initial && !sentFirstSnapshot))
             sentFirstSnapshot = true
+            if observer != nil { answering() }
             return
         }
         var value: CFTypeRef?
