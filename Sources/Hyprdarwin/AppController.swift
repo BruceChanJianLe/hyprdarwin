@@ -413,10 +413,16 @@ final class AppController {
     private func handle(_ event: WorkerEvent) {
         guard managing else { return }
         switch event {
-        case let .windows(pid, infos, away, initial):
+        case let .windows(pid, infos, away, departing, initial):
             let previous = known[pid] ?? []
-            let changes = model.applyListing(infos, away: away, previous: previous, initial: initial)
-            let kept = away.filter { previous.contains($0) || model.windows[$0] != nil }
+            let changes = model.applyListing(infos, away: away, departing: departing, previous: previous, initial: initial)
+            // a tab another took the place of is no longer known: switching
+            // back to it within its close grace is another tab switch
+            let replaced = Set(changes.compactMap { change -> WindowID? in
+                if case let .replaced(old, _) = change { return old }
+                return nil
+            })
+            let kept = away.filter { (previous.contains($0) || model.windows[$0] != nil) && !replaced.contains($0) }
             let has = Set(infos.map(\.id)).union(kept)
             known[pid] = has.isEmpty ? nil : has
             awayKnown[pid] = away.isEmpty ? nil : away

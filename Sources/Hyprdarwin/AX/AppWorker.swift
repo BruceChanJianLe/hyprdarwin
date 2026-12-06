@@ -13,7 +13,8 @@ import HyprdarwinCore
 enum WorkerEvent {
     /// Every manageable window the app lists right now, and the ones it
     /// has on another Space (another desktop, or native fullscreen).
-    case windows(pid: pid_t, [WindowInfo], away: Set<WindowID>, initial: Bool)
+    /// `departing` are those of `away` on no Space, in their close grace.
+    case windows(pid: pid_t, [WindowInfo], away: Set<WindowID>, departing: Set<WindowID>, initial: Bool)
     case destroyed(pid: pid_t, WindowID)
     case frame(WindowID, CGRect)
     case title(WindowID, String)
@@ -324,7 +325,7 @@ final class AppWorker {
 
     private func snapshot() {
         if hidden {
-            send(.windows(pid: pid, [], away: [], initial: initial && !sentFirstSnapshot))
+            send(.windows(pid: pid, [], away: [], departing: [], initial: initial && !sentFirstSnapshot))
             sentFirstSnapshot = true
             if observer != nil { answering() }
             return
@@ -344,6 +345,7 @@ final class AppWorker {
         }
         var infos: [WindowInfo] = []
         var away: Set<WindowID> = []
+        var departing: Set<WindowID> = []
         var present: Set<WindowID> = []
         var unreadable = 0
         for element in list {
@@ -386,6 +388,7 @@ final class AppWorker {
                 }
                 snapshot(after: recheckAfter + 0.05)
                 away.insert(id)
+                departing.insert(id)
             case .closed:
                 Log.debug("window \(id) of \(appName) stayed off every Space: closed")
                 elements[id] = nil
@@ -397,7 +400,7 @@ final class AppWorker {
             let relists = relistRequestsBeforeFirstList > 0 ? ", after \(relistRequestsBeforeFirstList) re-list request(s)" : ""
             Log.info("AX for \(appName) (\(pid)): first window list at \(Log.sinceStart), \(infos.count) window(s)\(launching)\(relists)")
         }
-        send(.windows(pid: pid, infos, away: away, initial: initial && !sentFirstSnapshot))
+        send(.windows(pid: pid, infos, away: away, departing: departing, initial: initial && !sentFirstSnapshot))
         sentFirstSnapshot = true
         if unreadable > 0 {
             notAnswering("\(unreadable) window(s) unreadable", notable: false)

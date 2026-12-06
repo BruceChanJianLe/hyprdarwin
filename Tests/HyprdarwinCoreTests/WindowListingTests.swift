@@ -9,8 +9,8 @@ private let brave: Int32 = 300
 private let safari: Int32 = 400
 private let ghostty: Int32 = 500
 
-private func terminal(_ id: WindowID) -> WindowInfo {
-    window(id, pid: ghostty, bundle: "com.mitchellh.ghostty")
+private func terminal(_ id: WindowID, frame: CGRect = CGRect(x: 100, y: 100, width: 400, height: 300)) -> WindowInfo {
+    window(id, pid: ghostty, bundle: "com.mitchellh.ghostty", frame: frame)
 }
 
 /// The captain's config: Brave opens on workspace 7.
@@ -183,6 +183,61 @@ private func twoBraveWindows() -> (WindowManager, listed: Set<WindowID>) {
         let changes = manager.applyListing([window(1), window(9, frame: tabs)], previous: [1, 2], initial: false)
         #expect(changes == [.replaced(old: 2, new: 9)])
         #expect(manager.computePlan().frame(of: 9) == before)
+    }
+
+    /// The captain's log (2026-12-06 04:02:34-41): Ghostty 17597, maximized
+    /// beside Brave, has a second native tab, 17051. Switching tabs orders
+    /// 17597 out (on no Space) and lists 17051 at the same frame. The close
+    /// grace kept 17597 away, so 17051 opened as a new window and its focus
+    /// left maximize. The new tab now takes the old one's place and state,
+    /// also when switching straight back within the grace.
+    @Test func tabSwitchKeepsMaximize() throws {
+        let manager = makeManager()
+        let tab = CGRect(x: 0, y: 25, width: 500, height: 775)
+        manager.applyListing([window(1)], previous: [], initial: false)
+        manager.applyListing([terminal(17597, frame: tab)], previous: [], initial: false)
+        manager.externalFocus(17597)
+        manager.dispatch(.fullscreen(.maximized, .set))
+        let plan = manager.computePlan()
+        let maximized = try #require(plan.frame(of: 17597))
+        #expect(plan.frame(of: 1) == nil && plan.placements[1] != nil, "Brave is parked behind it")
+        manager.windowFrameChanged(17597, frame: maximized)
+        var departures = DepartureTracker()
+
+        // the tab switch: 17597 is ordered out, 17051 listed at its frame
+        #expect(departures.verdict(for: 17597, onASpace: false, onScreen: false, now: at(0)) == .closing(recheckAfter: 1))
+        var changes = manager.applyListing([terminal(17051, frame: maximized)], away: [17597], departing: [17597],
+                                           previous: [17597], initial: false)
+        #expect(changes == [.replaced(old: 17597, new: 17051)])
+        manager.externalFocus(17051)
+        #expect(manager.windows[17051]?.fullscreen == .maximized)
+        #expect(manager.focusedWindow == 17051)
+        #expect(manager.computePlan().frame(of: 17051) == maximized)
+        #expect(manager.computePlan().frame(of: 1) == nil, "Brave stays behind the maximized tab")
+
+        // straight back, while 17597 is still in its close grace
+        changes = manager.applyListing([terminal(17597, frame: maximized)], away: [17051], departing: [17051],
+                                       previous: [17051], initial: false)
+        #expect(changes == [.replaced(old: 17051, new: 17597)])
+        manager.externalFocus(17597)
+        #expect(manager.windows[17597]?.fullscreen == .maximized)
+        #expect(manager.computePlan() == plan)
+
+        // the grace runs out for the hidden tab: nothing changes
+        #expect(manager.applyListing([terminal(17597, frame: maximized)], previous: [17597], initial: false).isEmpty)
+        #expect(manager.computePlan() == plan)
+    }
+
+    /// A window that left for another Space (still on one) is not a tab:
+    /// another window of its app at the same frame on this Space is its own.
+    @Test func windowOnAnotherSpaceIsNotReplacedByOneAtItsFrame() {
+        let manager = makeManager()
+        let tab = CGRect(x: 0, y: 25, width: 1000, height: 775)
+        manager.applyListing([terminal(1, frame: tab)], previous: [], initial: false)
+        let changes = manager.applyListing([terminal(2, frame: tab)], away: [1], previous: [1], initial: false)
+        #expect(changes.count == 2)
+        #expect(changes.first == .away(1))
+        #expect(manager.windows[1]?.isAway == true && manager.windows[2] != nil)
     }
 
     @Test func listingOpensFindsAndAdopts() {
