@@ -34,9 +34,13 @@ extension WindowManager {
         // switching native tabs orders the old tab window out, onto no Space,
         // and lists the new one at the same frame: the new one keeps the
         // old one's place and state (fullscreen too) instead of opening anew.
-        // The old one is gone, or still in its close grace (departing); one
-        // that was away already, or is still on a Space, is another window.
-        var tabs = gone.union(departing.subtracting(current).filter { windows[$0]?.isAway == false })
+        // The old one is gone, or still in its close grace (departing), also
+        // when an earlier list already saw it leave; one that was on another
+        // Space, or is still on one, is another window.
+        for id in away.subtracting(departing) { windows[id]?.leftForNoSpace = false }
+        var tabs = gone.union(departing.subtracting(current).filter {
+            windows[$0].map { !$0.isAway || $0.leftForNoSpace } == true
+        })
         for info in infos where !previous.contains(info.id) && windows[info.id] == nil {
             guard let old = tabs.sorted().first(where: { windows[$0]?.info.frame.isClose(to: info.frame, tolerance: 4) == true }) else { continue }
             tabs.remove(old)
@@ -49,6 +53,7 @@ extension WindowManager {
         }
         for id in away.subtracting(current).sorted() where windows[id]?.isAway == false {
             setAway(id, true)
+            windows[id]?.leftForNoSpace = departing.contains(id)
             changes.append(.away(id))
         }
         for info in infos {
@@ -75,6 +80,7 @@ extension WindowManager {
     func setAway(_ id: WindowID, _ away: Bool) {
         guard windows[id] != nil else { return }
         windows[id]?.isAway = away
+        if !away { windows[id]?.leftForNoSpace = false }
         if away, focusedWindow == id {
             focusedWindow = nil
             focusedWhenAway = id

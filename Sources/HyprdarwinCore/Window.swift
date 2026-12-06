@@ -72,6 +72,10 @@ public struct ManagedWindow: Equatable, Sendable {
     /// workspace and its place in the layout, but takes no room, is not
     /// placed and is not focused until it is back.
     public var isAway = false
+    /// Went away onto no Space, in its close grace (`departing`), and has
+    /// been on no Space since: a native tab ordered out, which a tab listed
+    /// later at its frame takes the place of.
+    public var leftForNoSpace = false
 
     public init(info: WindowInfo, workspace: WorkspaceID, isFloating: Bool) {
         self.info = info

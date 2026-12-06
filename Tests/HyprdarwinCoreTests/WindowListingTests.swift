@@ -228,6 +228,47 @@ private func twoBraveWindows() -> (WindowManager, listed: Set<WindowID>) {
         #expect(manager.computePlan() == plan)
     }
 
+    /// AX can list the new tab only after a list already saw the old one
+    /// leave (a re-list between the order-out and the new tab's listing):
+    /// the new tab still takes its place within the close grace.
+    @Test func tabListedLateKeepsMaximize() throws {
+        let manager = makeManager()
+        let tab = CGRect(x: 0, y: 25, width: 500, height: 775)
+        manager.applyListing([window(1)], previous: [], initial: false)
+        manager.applyListing([terminal(17597, frame: tab)], previous: [], initial: false)
+        manager.externalFocus(17597)
+        manager.dispatch(.fullscreen(.maximized, .set))
+        let plan = manager.computePlan()
+        let maximized = try #require(plan.frame(of: 17597))
+        manager.windowFrameChanged(17597, frame: maximized)
+
+        var changes = manager.applyListing([], away: [17597], departing: [17597], previous: [17597], initial: false)
+        #expect(changes == [.away(17597)])
+        changes = manager.applyListing([terminal(17051, frame: maximized)], away: [17597], departing: [17597],
+                                       previous: [17597], initial: false)
+        #expect(changes == [.replaced(old: 17597, new: 17051), .returned(17051)])
+        #expect(manager.windows[17597] == nil)
+        #expect(manager.windows[17051]?.fullscreen == .maximized)
+        #expect(manager.windows[17051]?.isAway == false)
+        manager.externalFocus(17051)
+        #expect(manager.focusedWindow == 17051)
+        #expect(manager.computePlan().frame(of: 17051) == maximized)
+        #expect(manager.computePlan().frame(of: 1) == nil, "Brave stays behind the maximized tab")
+    }
+
+    /// A window already on another Space that then leaves every Space
+    /// (closed there) is not a tab of a window listed at its frame.
+    @Test func windowAwayBeforeItsGraceIsNotReplaced() {
+        let manager = makeManager()
+        let tab = CGRect(x: 0, y: 25, width: 1000, height: 775)
+        manager.applyListing([terminal(1, frame: tab)], previous: [], initial: false)
+        #expect(manager.applyListing([], away: [1], previous: [1], initial: false) == [.away(1)])
+        let changes = manager.applyListing([terminal(2, frame: tab)], away: [1], departing: [1],
+                                           previous: [1], initial: false)
+        #expect(changes.count == 1)
+        #expect(manager.windows[1]?.isAway == true && manager.windows[2] != nil)
+    }
+
     /// A window that left for another Space (still on one) is not a tab:
     /// another window of its app at the same frame on this Space is its own.
     @Test func windowOnAnotherSpaceIsNotReplacedByOneAtItsFrame() {
