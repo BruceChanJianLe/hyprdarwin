@@ -23,16 +23,27 @@ extension WindowManager {
     /// keep their workspace and place until they are listed again. Any other
     /// window it no longer lists is gone whether or not a destroyed
     /// notification came for it, so this is also the safety net for apps
-    /// that close windows without one.
+    /// that close windows without one. `departing` are the away windows on
+    /// no Space (DepartureTracker's close grace).
     @discardableResult
-    public func applyListing(_ infos: [WindowInfo], away: Set<WindowID> = [], previous: Set<WindowID>, initial: Bool) -> [ListingChange] {
+    public func applyListing(_ infos: [WindowInfo], away: Set<WindowID> = [], departing: Set<WindowID> = [],
+                             previous: Set<WindowID>, initial: Bool) -> [ListingChange] {
         var changes: [ListingChange] = []
         let current = Set(infos.map(\.id))
         var gone = previous.subtracting(current).subtracting(away).filter { windows[$0] != nil }
+        // switching native tabs orders the old tab window out, onto no Space,
+        // and lists the new one at the same frame: the new one keeps the
+        // old one's place and state (fullscreen too) instead of opening anew.
+        // The old one is gone, or still in its close grace (departing), also
+        // when an earlier list already saw it leave; one that was on another
+        // Space, or is still on one, is another window.
+        for id in away.subtracting(departing) { windows[id]?.leftForNoSpace = false }
+        var tabs = gone.union(departing.subtracting(current).filter {
+            windows[$0].map { !$0.isAway || $0.leftForNoSpace } == true
+        })
         for info in infos where !previous.contains(info.id) && windows[info.id] == nil {
-            // switching native tabs swaps one tab window for another at the
-            // same frame: keep its place instead of closing and reopening
-            guard let old = gone.sorted().first(where: { windows[$0]?.info.frame.isClose(to: info.frame, tolerance: 4) == true }) else { continue }
+            guard let old = tabs.sorted().first(where: { windows[$0]?.info.frame.isClose(to: info.frame, tolerance: 4) == true }) else { continue }
+            tabs.remove(old)
             gone.remove(old)
             replaceWindow(old, with: info)
             changes.append(.replaced(old: old, new: info.id))
@@ -42,6 +53,7 @@ extension WindowManager {
         }
         for id in away.subtracting(current).sorted() where windows[id]?.isAway == false {
             setAway(id, true)
+            windows[id]?.leftForNoSpace = departing.contains(id)
             changes.append(.away(id))
         }
         for info in infos {
@@ -68,6 +80,7 @@ extension WindowManager {
     func setAway(_ id: WindowID, _ away: Bool) {
         guard windows[id] != nil else { return }
         windows[id]?.isAway = away
+        if !away { windows[id]?.leftForNoSpace = false }
         if away, focusedWindow == id {
             focusedWindow = nil
             focusedWhenAway = id

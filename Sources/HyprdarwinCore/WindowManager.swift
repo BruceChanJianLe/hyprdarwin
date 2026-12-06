@@ -461,6 +461,7 @@ public final class WindowManager {
         if workspaces[window.workspace]?.lastFocused == old { workspaces[window.workspace]?.lastFocused = info.id }
         focusHistory = focusHistory.map { $0 == old ? info.id : $0 }
         if focusedWindow == old { focusedWindow = info.id }
+        if focusedWhenAway == old { focusedWhenAway = info.id }
         return true
     }
 

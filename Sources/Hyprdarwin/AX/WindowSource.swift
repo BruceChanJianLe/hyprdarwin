@@ -154,6 +154,6 @@ final class WindowSource {
         launching[pid] = nil
         guard let worker = workers.removeValue(forKey: pid) else { return }
         worker.stop()
-        onEvent?(.windows(pid: pid, [], away: [], initial: false))
+        onEvent?(.windows(pid: pid, [], away: [], departing: [], initial: false))
     }
 }
