@@ -55,6 +55,10 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
+            name: "HyprdarwinTests",
+            dependencies: ["Hyprdarwin"]
+        ),
+        .testTarget(
             name: "HyprdarwinCoreTests",
             dependencies: ["HyprdarwinCore"]
         ),

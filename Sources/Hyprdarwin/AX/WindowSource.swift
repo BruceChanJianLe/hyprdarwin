@@ -8,8 +8,8 @@ final class WindowSource {
     var onEvent: ((WorkerEvent) -> Void)?
     private var workers: [pid_t: AppWorker] = [:]
     private var observers: [NSObjectProtocol] = []
-    /// Apps attached while still launching, until they finish.
-    private var launching: [pid_t: NSKeyValueObservation] = [:]
+    /// Apps attached while still launching, until they finish or quit.
+    private var launching: [pid_t: LaunchWatch<NSRunningApplication>] = [:]
     private var raiseGeneration = 0
     private let selfPID = ProcessInfo.processInfo.processIdentifier
 
@@ -141,12 +141,9 @@ final class WindowSource {
         // Accessibility until they finish launching: list them the moment
         // they do (yabai waits for the same signal)
         guard !app.isFinishedLaunching else { return }
-        launching[pid] = app.observe(\.isFinishedLaunching, options: [.initial, .new]) { [weak self] app, _ in
-            guard app.isFinishedLaunching else { return }
-            DispatchQueue.main.async {
-                guard let self, self.launching.removeValue(forKey: pid) != nil else { return }
-                self.workers[pid]?.appFinishedLaunching()
-            }
+        launching[pid] = LaunchWatch(app, finished: \.isFinishedLaunching) { [weak self] in
+            guard let self, self.launching.removeValue(forKey: pid) != nil else { return }
+            self.workers[pid]?.appFinishedLaunching()
         }
     }
 
